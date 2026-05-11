@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Columbia University – SPFR Detail Data Extract Interactive</title>
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --columbia:#003087;
+  --hover:#fff3cd;
+  --active:#d0e8ff;
+  --outline:#0056b3;
+}
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  font-size: 10px;
+  color: #111;
+  background: #e8e8e8;
+  display: flex;
+  min-height: 100vh;
+  overflow: hidden;
+}
+#report-panel {
+  flex: 1 1 auto;
+  background:#fff;
+  min-width:0;
+  display:flex;
+  flex-direction:column;
+  height:100vh;
+  overflow:hidden;
+}
+#report-static { flex-shrink:0; background:#fff; z-index:10; }
+#table-scroll-area { flex:1 1 auto; overflow:auto; position:relative; }
+
+.top-header {
+  display:flex;
+  align-items:flex-start;
+  padding:3px 10px 2px;
+}
+.logo-area { display:flex; align-items:flex-start; gap:4px; min-width:160px; flex-shrink:0; }
+.logo-crown { font-size:20px; color:#003087; line-height:1; margin-top:2px; }
+.logo-text .cu-name { font-size:9.5px; font-weight:bold; color:#003087; text-transform:uppercase; letter-spacing:.4px; line-height:1.2; }
+.logo-text .cu-sub { font-size:6.5px; color:#003087; text-transform:uppercase; letter-spacing:.3px; }
+.center-titles { flex:1; text-align:center; line-height:1.3; }
+.center-titles .fds { font-size:9px; color:#444; font-style:italic; }
+.center-titles .t1 { font-size:12px; font-weight:bold; }
+.center-titles .t2 { font-size:11px; font-weight:bold; }
+.center-titles .t3 { font-size:10px; font-weight:bold; }
+.run-info { text-align:right; font-size:9.5px; color:#111; white-space:nowrap; min-width:140px; }
+
+.meta-block {
+  padding:3px 12px;
+  font-size:9px;
+  line-height:1.4;
+  display:flex;
+  gap:40px;
+  border-bottom:1px solid #999;
+}
+.meta-col { display:flex; flex-direction:column; gap:0; }
+.meta-block b { font-weight:bold; }
+
+.pill-bar-wrap {
+  padding:4px 10px 3px;
+  border-bottom:1px solid #ddd;
+  background:#fafafa;
+  display:flex;
+  align-items:center;
+  gap:8px;
+  flex-shrink:0;
+}
+.pill-bar-label { font-size:8px; font-weight:600; text-transform:uppercase; letter-spacing:.1em; color:#999; white-space:nowrap; }
+.pill {
+  display:inline-flex;
+  align-items:center;
+  gap:4px;
+  padding:2px 10px 2px 7px;
+  border-radius:100px;
+  border:1.5px solid #bbb;
+  background:#fff;
+  font-size:9px;
+  font-weight:bold;
+  cursor:pointer;
+  color:#444;
+  white-space:nowrap;
+  user-select:none;
+  position:relative;
+  transition:transform .12s ease, box-shadow .12s ease, background .15s ease, border-color .15s ease, color .15s ease;
+}
+.pill-dot { width:6px; height:6px; border-radius:50%; flex-shrink:0; }
+.pill:hover { border-color:#555; color:#111; }
+.pill[data-pill="chartstring"] .pill-dot { background:#003087; }
+.pill[data-pill="chartstring"].pill-on { background:#dde8ff; border-color:#003087; color:#001a57; }
+.pill[data-pill="transaction"] .pill-dot { background:#0e7490; }
+.pill[data-pill="transaction"].pill-on { background:#d0f0f8; border-color:#0e7490; color:#0a5c6e; }
+.pill[data-pill="procurement"] .pill-dot { background:#b45309; }
+.pill[data-pill="procurement"].pill-on { background:#ffedd5; border-color:#b45309; color:#9a3412; }
+.pill[data-pill="amount"] .pill-dot { background:#2a8a2a; }
+.pill[data-pill="amount"].pill-on { background:#dff5df; border-color:#1a5c1a; color:#1a5c1a; }
+.pill[data-pill="project"] .pill-dot { background:#7c3aed; }
+.pill[data-pill="project"].pill-on { background:#ede9fe; border-color:#5b21b6; color:#5b21b6; }
+.pill[data-pill="parameters"] .pill-dot { background:#64748b; }
+.pill[data-pill="parameters"].pill-on { background:#eef2f7; border-color:#475569; color:#334155; }
+
+@keyframes smoothPillPop { 0%{transform:scale(.96);box-shadow:0 0 0 rgba(0,0,0,0)} 45%{transform:scale(1.04);box-shadow:0 4px 10px rgba(0,0,0,.08)} 100%{transform:scale(1);box-shadow:0 1px 4px rgba(0,0,0,.05)} }
+@keyframes smoothPillFlash { 0%{opacity:0;transform:translate(-50%,-50%) scale(.65)} 35%{opacity:.35;transform:translate(-50%,-50%) scale(1.05)} 100%{opacity:0;transform:translate(-50%,-50%) scale(1.35)} }
+.pill.pill-hit { animation:smoothPillPop 240ms cubic-bezier(.22,.61,.36,1); }
+.pill::after { content:''; position:absolute; left:50%; top:50%; width:12px; height:12px; border-radius:999px; background:radial-gradient(circle, rgba(255,255,255,.65) 0%, rgba(255,255,255,.18) 45%, rgba(255,255,255,0) 72%); opacity:0; pointer-events:none; }
+.pill.pill-hit::after { animation:smoothPillFlash 240ms ease-out; }
+
+@keyframes hlShimmer { 0%{background-position:-200% center,0 0} 100%{background-position:220% center,0 0} }
+@keyframes hlBeat { 0%,100%{filter:brightness(1)} 50%{filter:brightness(1.05)} }
+@keyframes hlIn { from{opacity:0;transform:translateX(2px)} to{opacity:1;transform:translateX(0)} }
+@keyframes glowBreathe { 0%,100%{opacity:.18} 50%{opacity:.34} }
+@keyframes panelEnter { 0%{opacity:0; transform:translateX(6px)} 100%{opacity:1; transform:translateX(0)} }
+@keyframes sectionRise { 0%{opacity:0; transform:translateY(3px)} 100%{opacity:1; transform:translateY(0)} }
+
+th.hl-hdr {
+  position:relative !important;
+  overflow:hidden !important;
+  background-image:linear-gradient(105deg,rgba(255,255,255,0) 24%,rgba(255,255,255,.38) 50%,rgba(255,255,255,0) 76%),linear-gradient(var(--hl-fill),var(--hl-fill)) !important;
+  background-size:180% 100%,100% 100% !important;
+  background-position:-180% center,0 0 !important;
+  animation:hlShimmer 1.25s ease-out 1 !important;
+  border-left:1.5px solid var(--hl-line) !important;
+  border-right:1.5px solid var(--hl-line) !important;
+  border-top:2px solid var(--hl-line) !important;
+  border-bottom:3px solid var(--hl-strong) !important;
+  color:var(--hl-text) !important;
+}
+td.hl-cell {
+  background:var(--hl-cell) !important;
+  border-left:1px solid var(--hl-soft) !important;
+  border-right:1px solid var(--hl-soft) !important;
+  color:var(--hl-text) !important;
+  font-weight:700 !important;
+  animation:hlBeat 4.8s ease-in-out infinite,hlIn .22s ease both !important;
+}
+.hl-glow-strip {
+  position:absolute;
+  pointer-events:none;
+  z-index:3;
+  top:0;
+  background:radial-gradient(ellipse 60% 55% at 50% 50%, var(--hl-radial-center) 0%, var(--hl-radial-mid) 70%, transparent 100%);
+  animation:glowBreathe 2.8s ease-in-out infinite;
+}
+.hl-glow-strip::before,.hl-glow-strip::after { content:''; position:absolute; top:0; bottom:0; width:2px; background:linear-gradient(180deg,transparent 0%,var(--hl-edge) 8%,var(--hl-edge) 92%,transparent 100%); animation:glowBreathe 2.8s ease-in-out infinite; }
+.hl-glow-strip::before { left:0; }
+.hl-glow-strip::after { right:0; }
+
+.table-wrap { padding:0 4px 4px; position:relative; min-width:max-content; }
+table.rt { border-collapse:collapse; font-size:7px; table-layout:auto; width:100%; white-space:nowrap; }
+.rt thead { position:sticky; top:0; z-index:5; }
+.rt thead tr.hdr-row th {
+  font-size:7px;
+  font-weight:bold;
+  text-align:left;
+  padding:1px 3px;
+  border-bottom:1px solid #333;
+  vertical-align:bottom;
+  line-height:1.2;
+  background:#fff;
+  white-space:nowrap;
+}
+.rt thead tr.hdr-row th.r { text-align:right; }
+.rt tbody td { padding:0 3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; vertical-align:middle; font-size:7px; height:11px; line-height:11px; border:none; }
+.rt tbody td.r { text-align:right; }
+.rt tbody tr:nth-child(even) td { background:#fafafa; }
+.rt tbody tr:hover td { background:#f5f5f5; }
+.rt th.clickable { cursor:pointer; border-radius:2px; transition:background .12s, outline .12s; }
+.rt th.clickable:hover { background:var(--hover); outline:1px solid #e6a817; }
+.rt th.active { background:var(--active) !important; outline:1px solid var(--outline); }
+
+.conf-line { display:flex; justify-content:space-between; padding:4px 12px; font-size:9px; color:#444; border-top:1px solid #ddd; margin-top:8px; }
+.training-badge { background:#003087; color:#fff; font-size:9px; padding:4px 10px; border-radius:999px; border:1px solid rgba(255,255,255,.18); box-shadow:0 2px 8px rgba(0,48,135,.18); letter-spacing:.01em; white-space:nowrap; }
+
+#explain-panel {
+  width:0;
+  min-width:0;
+  overflow:hidden;
+  background:#fafafa;
+  border-left:3px solid #003087;
+  transition:width .22s ease-out, min-width .22s ease-out;
+  display:flex;
+  flex-direction:column;
+  flex-shrink:0;
+  height:100vh;
+}
+#explain-panel.open { width:340px; min-width:320px; }
+.panel-header { background:#003087; color:#fff; padding:6px 10px; font-size:11px; font-weight:bold; display:flex; justify-content:space-between; align-items:center; min-width:320px; flex-shrink:0; }
+.panel-header button { background:none; border:none; color:#fff; cursor:pointer; font-size:14px; }
+.panel-header button:hover { opacity:.75; }
+#explain-inner { padding:11px; overflow-y:auto; flex:1; min-width:320px; }
+#explain-panel.open #explain-inner { animation:panelEnter .18s ease-out both; }
+#explain-panel.open .explain-field-name,#explain-panel.open .explain-section { animation:sectionRise .18s ease-out both; }
+#explain-panel.open .explain-section:nth-of-type(1){animation-delay:.01s}
+#explain-panel.open .explain-section:nth-of-type(2){animation-delay:.03s}
+#explain-panel.open .explain-section:nth-of-type(3){animation-delay:.05s}
+#explain-panel.open .explain-section:nth-of-type(4){animation-delay:.07s}
+.explain-field-name { font-size:13px; font-weight:bold; color:#003087; margin-bottom:7px; border-bottom:1px solid #ccd; padding-bottom:4px; }
+.explain-section { margin-bottom:9px; }
+.tip-badge { display:inline-block; background:#003087; color:#fff; font-size:8.5px; font-weight:bold; padding:1px 5px; border-radius:2px; margin-bottom:3px; letter-spacing:.3px; }
+.explain-section-body { font-size:11px; color:#222; line-height:1.6; }
+.glossary-title { font-size:9px; font-weight:bold; text-transform:uppercase; letter-spacing:.08em; color:#003087; margin:10px 0 4px; border-top:1px solid #dde; padding-top:8px; }
+.glossary-table { width:100%; border-collapse:collapse; font-size:9px; margin-bottom:4px; }
+.glossary-table th { background:#003087; color:#fff; padding:2px 4px; text-align:left; font-size:8.5px; font-weight:bold; white-space:nowrap; }
+.glossary-table td { padding:2px 4px; border-bottom:1px solid #eee; vertical-align:top; line-height:1.4; }
+.glossary-table tr:nth-child(even) td { background:#f5f7fc; }
+.glossary-table td:first-child { font-weight:bold; color:#003087; white-space:nowrap; min-width:30px; }
+.glossary-table td:nth-child(2) { color:#333; min-width:90px; }
+.glossary-table td:nth-child(3) { color:#555; }
+.guide-pill-group { margin-top:10px; }
+.guide-pill-toggle {
+  display:inline-flex; align-items:center; gap:6px;
+  padding:4px 10px; border-radius:999px;
+  border:1px solid #003087; background:#fff; color:#003087;
+  font-size:8.5px; font-weight:bold; letter-spacing:.02em; cursor:pointer;
+  user-select:none; transition:all .15s ease;
+}
+.guide-pill-toggle span:first-child { white-space:nowrap; }
+.guide-pill-toggle:hover { border-color:#00256b; background:#f5f9ff; }
+.guide-pill-toggle.open { background:#eaf3ff; border-color:#003087; color:#002b73; }
+.guide-pill-caret { font-size:8px; line-height:1; }
+.guide-pill-panel { display:none; margin-top:6px; }
+.guide-pill-panel.open { display:block; }
+.extract-toast {
+  position:absolute;
+  top:0;
+  left:0;
+  transform:translate(-50%,-100%);
+  background:rgba(0,48,135,.97);
+  color:#fff;
+  padding:7px 12px;
+  border-radius:10px;
+  font-size:9.5px;
+  font-weight:bold;
+  box-shadow:0 8px 20px rgba(0,0,0,.16);
+  z-index:1200;
+  opacity:0;
+  pointer-events:none;
+  white-space:nowrap;
+  display:none;
+}
+.extract-toast::after { content:''; position:absolute; left:50%; bottom:-6px; transform:translateX(-50%); border-left:6px solid transparent; border-right:6px solid transparent; border-top:6px solid rgba(0,48,135,.97); }
+.extract-toast.show { animation:extractToastFade 2.5s ease forwards; }
+@keyframes extractToastFade { 0%{opacity:0; transform:translate(-50%,calc(-100% - 2px))} 14%{opacity:1; transform:translate(-50%,calc(-100% - 6px))} 76%{opacity:1; transform:translate(-50%,calc(-100% - 6px))} 100%{opacity:0; transform:translate(-50%,calc(-100% - 8px))} }
+
+  .training-badge-wrap { position:fixed; bottom:10px; left:10px; display:flex; align-items:center; gap:7px; z-index:999; }
+  .interactive-hint { background:rgba(255,255,255,.96); color:#003087; font-size:9px; font-weight:700; padding:4px 12px; border-radius:999px; border:1.5px solid rgba(0,48,135,.28); box-shadow:0 2px 8px rgba(0,48,135,.12); letter-spacing:.01em; cursor:default; transition:all .2s ease; animation:headerHintPulse 8s ease-in-out infinite; white-space:nowrap; }
+  .interactive-hint:hover { background:#f4f8ff; border-color:rgba(0,48,135,.38); transform:translateY(-1px); }
+  @keyframes headerHintPulse { 0%,100%{ transform:scale(1); box-shadow:0 2px 8px rgba(0,48,135,.08); background:rgba(255,255,255,.96); } 45%{ transform:scale(1.018); box-shadow:0 4px 14px rgba(0,48,135,.14); background:#f4f8ff; } }
+</style>
+</head>
+<body>
+<div id="report-panel">
+  <div id="report-static">
+    <div class="top-header">
+      <div class="logo-area">
+        <div class="logo-crown">&#9819;</div>
+        <div class="logo-text">
+          <div class="cu-name">Columbia University</div>
+          <div class="cu-sub">In the City of New York</div>
+        </div>
+      </div>
+      <div class="center-titles">
+        <div class="fds">Financial Data Store</div>
+        <div class="t1">Columbia University</div>
+        <div class="t2">Sponsored Project Financial Report - Detail - Data Extract</div>
+        <div class="t3">As of 01/30/2026</div>
+      </div>
+      <div class="run-info">
+        <div><b>Run Date:</b> 5/7/2026</div>
+        <div><b>Run Time:</b> 5:13:12PM</div>
+      </div>
+    </div>
+
+    <div class="meta-block">
+      <div class="meta-col">
+        <div><b>Report ID:</b> PC_RPT1084</div>
+        <div><b>Run ID:</b> mwt2112</div>
+      </div>
+    </div>
+
+    <div class="pill-bar-wrap" id="pill-bar" style="display:none;">
+      <span class="pill-bar-label">Highlight:</span>
+      <div class="pill" data-pill="chartstring" onclick="togglePill(this)"><span class="pill-dot"></span> ChartString</div>
+      <div class="pill" data-pill="transaction" onclick="togglePill(this)"><span class="pill-dot"></span> Transaction</div>
+      <div class="pill" data-pill="procurement" onclick="togglePill(this)"><span class="pill-dot"></span> Procurement</div>
+      <div class="pill" data-pill="amount" onclick="togglePill(this)"><span class="pill-dot"></span> Amount</div>
+      <div class="pill" data-pill="project" onclick="togglePill(this)"><span class="pill-dot"></span> Project / Award</div>
+      <div class="pill" data-pill="parameters" onclick="togglePill(this)"><span class="pill-dot"></span> Parameters</div>
+    </div>
+  </div>
+
+  <div id="table-scroll-area">
+    <div class="table-wrap" id="table-wrapper">
+      <table class="rt" id="main-table">
+        <thead>
+          <tr class="hdr-row">
+            <th class="clickable" tabindex="0" data-key="activity_type">Activity Type</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="account">Account</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="department">Department</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="department_description">Department Description</th>
+            <th class="clickable col-chartstring col-project" tabindex="0" data-key="project_id">Project ID</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="activity_id">Activity ID</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="initiative">Initiative</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="segment">Segment</th>
+            <th class="clickable col-chartstring" tabindex="0" data-key="site">Site</th>
+            <th class="clickable col-transaction" tabindex="0" data-key="transaction_date">Transaction Date</th>
+            <th class="clickable col-transaction" tabindex="0" data-key="transaction_id">Transaction ID</th>
+            <th class="clickable col-procurement" tabindex="0" data-key="po">PO#</th>
+            <th class="clickable col-procurement" tabindex="0" data-key="invoice">Invoice ID or Cash Batch ID / Date</th>
+            <th class="clickable col-transaction" tabindex="0" data-key="source">Source</th>
+            <th class="clickable col-transaction" tabindex="0" data-key="description">Description</th>
+            <th class="clickable col-amount r" tabindex="0" data-key="amount">Amount</th>
+            <th class="clickable col-project" tabindex="0" data-key="project_manager">Project Manager</th>
+            <th class="clickable col-project" tabindex="0" data-key="project_owning_dept">Project Owning Dept</th>
+            <th class="clickable col-project" tabindex="0" data-key="project_description">Project Description</th>
+            <th class="clickable col-project" tabindex="0" data-key="project_title">Project Title</th>
+            <th class="clickable col-project" tabindex="0" data-key="sponsor">Sponsor</th>
+            <th class="clickable col-project" tabindex="0" data-key="project_period">Project Period</th>
+            <th class="clickable col-project" tabindex="0" data-key="activity_period">Activity Period</th>
+            <th class="clickable col-project" tabindex="0" data-key="award_period">Award Period</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="project_parameter">Project Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="activity_parameter">Activity Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="activity_type_parameter">Activity Type Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="project_status_parameter">Project Status Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="project_manager_parameter">Project Manager Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="budget_account_parameter">Budget Account Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="department_parameter">Department Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="detail_account_parameter">Detail Account Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="report_scope_parameter">Report Scope Parameter</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="run_date">Run Date</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="run_time">Run Time</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="run_id">Run ID</th>
+            <th class="clickable col-parameters" tabindex="0" data-key="as_of">As of</th>
+          </tr>
+        </thead>
+        <tbody id="txn-body"></tbody>
+      </table>
+    </div>
+
+    <div class="conf-line">
+      <span>Columbia University Proprietary and Confidential</span>
+      <span>Page No. 1</span>
+    </div>
+  </div>
+</div>
+
+<div id="explain-panel">
+  <div class="panel-header">
+    <span>📘 Field Guide</span>
+    <button id="panel-close" title="Close">✕</button>
+  </div>
+  <div id="explain-inner">
+    <div id="explain-content">
+      <p style="color:#555;font-size:11px;line-height:1.6;">Click any header to open the field guide. Press the up arrow to reveal highlight pills, then use left/right arrows to move through the report focus areas.</p>
+    </div>
+  </div>
+</div>
+
+<div class="training-badge-wrap"><div class="training-badge">🎓 Training Mode</div><div class="interactive-hint" id="interactive-hint">🖱 Click Headers to Explore</div></div>
+<div id="extract-toast" class="extract-toast">This extract is built for transaction-level review: who charged what, where it posted, and which project parameters shaped the output.</div>
+
+<script>
+var PROJ='GG012345', PDESC='NFL Training', DEPT='5201234', DEPT_DESC='ENG Training', OWNING_DEPT='5201234 - ENG Training';
+var TITLE='Cosmic Cognition: Astrophysical Perception and Psychoanalytic Patterning';
+var PPERIOD='06/01/2023 - 05/31/2026', APERIOD='06/01/2023 - 05/31/2026', AWARD='06/01/2023 - 05/31/2028';
+var SPONSOR='0000000088 - National Football League', RUN_DATE='5/7/2026', RUN_TIME='5:13:12PM', RUN_ID='mwt2112', AS_OF='01/30/2026', PM='Josh Allen';
+function row(activityType,account,activityId,initiative,segment,site,txDate,txId,po,invoice,source,desc,amount,manager,projectStatus,reportScope){return{activityType,account,department:DEPT,departmentDescription:DEPT_DESC,projectId:PROJ,activityId,initiative,segment,site,transactionDate:txDate,transactionId:txId,po,invoice,source,description:desc,amount,projectManager:PM,projectOwningDept:OWNING_DEPT,projectDescription:PDESC,projectTitle:TITLE,sponsor:SPONSOR,projectPeriod:PPERIOD,activityPeriod:APERIOD,awardPeriod:AWARD,projectParameter:PROJ,activityParameter:'',activityTypeParameter:'',projectStatusParameter:projectStatus||'Active Only',projectManagerParameter:'',budgetAccountParameter:'TOT2',departmentParameter:'',detailAccountParameter:'',reportScopeParameter:reportScope||'Actual To Date - Month',runDate:RUN_DATE,runTime:RUN_TIME,runId:RUN_ID,asOf:AS_OF,activityManager:manager};}
+var TRANSACTIONS=[
+row('BPALL','52050','20','60617','KMD1234','','03/31/2026','PAY2222459','','','PAY','','4,156.88','Patrick Mahomes'),
+row('BPALL','52050','20','60617','KMD1234','','03/15/2026','PAY2219269','','','PAY','','4,156.88','Patrick Mahomes'),
+row('BPALL','52050','01','60908','ABC123','','03/15/2026','PAY2219269','','','PAY','','3,750.00','Justin Jefferson'),
+row('BPALL','52050','01','60908','ABC123','','03/31/2026','PAY2222459','','','PAY','','3,750.00','Justin Jefferson'),
+row('BPALL','52220','01','60908','ABC123','','03/31/2026','PAY2222459','','','PAY','','3,647.92','Lamar Jackson'),
+row('BPALL','52220','22','60617','AK3625','','03/31/2026','PAY2222459','','','PAY','','3,182.71','Joe Burrow'),
+row('BPALL','52810','21','60619','SF2237','','03/31/2026','PAY2224457','','','PAY','','2,063.43','Micah Parsons'),
+row('BPALL','52810','15','00000','LAJ8','','03/31/2026','PAY2224457','','','PAY','','6,590.27','CeeDee Lamb'),
+row('BPALL','53300','01','60908','ABC123','','03/31/2026','PAY2222459','','','PAY','','8,193.98','Jalen Hurts'),
+row('BPALL','54410','15','60908','LAJ8','','03/22/2026','PAY2222065','','','PAY','','920.00','Travis Kelce'),
+row('BPALL','59010','01','60908','ABC123','','03/31/2026','PAY2222459','','','PAY','','4,677.57','A.J. Brown'),
+row('BPALL','61160','15','00000','LAJ8','','03/31/2026','PAY2225076','','','PAY','','6,078.60','Tyreek Hill'),
+row('BPALL','61405','11','00000','ABC123','','03/25/2026','07106861','','8225397_00000000000000116','AP','19-MAR-2026 AMAZON MKTPL*B524P7S','144.74','Patrick Surtain II'),
+row('BPALL','61925','01','60908','ABC123','','03/16/2026','V0239869','CU00127465','10849182226','AP','DELL MARKETING LP','2,100.00','Sauce Gardner'),
+row('BPALL','62020','01','60908','ABC123','','03/10/2026','07095630','','428861-R','AP','DMX','132.87','Davante Adams'),
+row('BPALL','63010','01','60908','ABC123','','03/23/2026','V0308849','CU00139345','A3025R','AP','AVI FOODSYSTEMS INC','792.38','Christian McCaffrey'),
+row('BPALL','63211','01','60908','ABC123','','03/06/2026','0002225933','','','ITF','Adobe CC License-REQ0288419','199.00','George Kittle'),
+row('BPALL','64055','01','00000','00000000','3005','03/31/2026','MP22223518','','','MP2','CUF SR:S1706497, WO:W4852336','405.00','Nick Bosa'),
+row('BPALL','64330','01','60908','ABC123','','03/11/2026','07097444','','8187994_00000000000000023','AP','01-MAR-2026 SLACK T04BQLYBCCU','28.35','Stefon Diggs'),
+row('BPALL','64365','01','60908','ABC123','','03/10/2026','07095630','','428861-R','AP','DMX','900.00','Ja’Marr Chase'),
+row('BPALL','64505','01','60908','ABC123','','03/11/2026','V0308710','CU00132296','NASA-03102026','AP','Nascar, Inc.','130,000.00','T.J. Watt'),
+row('BPALL','65010','01','60908','ABC123','','03/10/2026','V0307717','G20519','1726-2401405-1','AP','Board of Trustees of the Leland','25,000.00','Brock Purdy'),
+row('BPALL','65020','01','60908','ABC123','','03/02/2026','V0300394','G18997','3285498','AP','CARNEGIE MELLON UNIVERSITY','192,636.63','Aaron Donald'),
+row('BPALL','65020','01','60908','ABC123','','03/26/2026','V0319453','G19363','GM00131809','AP','Trustees of Princeton University','20,341.97','Derrick Henry'),
+row('BPALL','65210','01','60908','ABC123','','03/10/2026','07095630','','428861-R','AP','DMX','481.59','Cooper Kupp'),
+row('BPALL','65220','01','60908','ABC123','','03/06/2026','07093960','','430808-C','AP','Smokey Robinson','210.71','Amon-Ra St. Brown'),
+row('BPALL','65230','01','60908','ABC123','','03/10/2026','07095630','','428861-R','AP','DMX','267.95','Deebo Samuel'),
+row('BPALL','66155','01','60908','ABC123','','03/10/2026','07095630','','428861-R','AP','DMX','77.53','Maxx Crosby'),
+row('BPALL','69810','20','60617','KMD1234','','03/26/2026','ALL0000012','','','ALL','','3,485.54','Chris Jones'),
+row('BPALL','69810','15','00000','LAJ8','','03/31/2026','ALL0000077','','','ALL','','4,250.72','Myles Garrett'),
+row('BPALL','52050','06','60908','ABC123','','03/15/2026','PAY2219270','','','PAY','','2,875.00','Saquon Barkley'),
+row('BPALL','52220','07','60617','KMD1234','','03/31/2026','PAY2222460','','','PAY','','3,225.45','Aidan Hutchinson'),
+row('BPALL','52810','18','00000','LAJ8','','03/31/2026','PAY2224458','','','PAY','','4,526.84','Fred Warner'),
+row('BPALL','59010','22','60617','AK3625','','03/15/2026','PAY2219271','','','PAY','','954.81','C.J. Stroud'),
+row('BPALL','61160','21','60619','SF2237','','03/31/2026','PAY2225077','','','PAY','','2,431.44','Justin Herbert'),
+row('BPALL','61405','11','00000','ABC123','','03/25/2026','07106862','','8225397_00000000000000117','AP','19-MAR-2026 AMAZON MKTPL*B54QD62','79.63','Garrett Wilson'),
+row('BPALL','62020','01','60908','ABC123','','03/10/2026','07095631','','428862-R','AP','DMX','481.59','Davante Adams'),
+row('BPALL','65220','01','60908','ABC123','','03/10/2026','07095632','','428863-R','AP','Smokey Robinson','46.25','Amon-Ra St. Brown'),
+row('BPALL','66155','01','60908','ABC123','','03/10/2026','07095633','','428864-R','AP','DMX','65.26','Maxx Crosby'),
+row('BPALL','69810','16','60908','LAJ8','','03/31/2026','ALL0000078','','','ALL','','1,459.90','Myles Garrett'),
+row('BPALL','52050','12','ABC123','ABC123','','04/02/2026','PAY2226001','','','PAY','','5,284.11','Trevor Lawrence'),
+row('BPALL','52220','14','KMD1234','KMD1234','','04/03/2026','PAY2226002','','','PAY','','2,744.66','Puka Nacua'),
+row('BPALL','52810','19','LAJ8','LAJ8','','04/04/2026','PAY2226003','','','PAY','','7,102.93','Bijan Robinson'),
+row('BPALL','59010','08','ABC123','ABC123','','04/05/2026','PAY2226004','','','PAY','','1,318.44','Breece Hall'),
+row('BPALL','61160','24','SF2237','SF2237','','04/06/2026','PAY2226005','','','PAY','','3,902.10','Jahmyr Gibbs'),
+row('BPALL','61405','13','ABC123','ABC123','','04/07/2026','07106863','','8225397_00000000000000118','AP','20-MAR-2026 AMAZON MKTPL*Q92KL1','58.77','Jayden Daniels'),
+row('BPALL','62020','17','ABC123','ABC123','','04/08/2026','07095634','','428865-R','AP','DMX','613.29','DK Metcalf'),
+row('BPALL','63211','09','LAJ8','LAJ8','','04/09/2026','0002225934','','','ITF','Adobe Enterprise Renewal','449.00','Tee Higgins'),
+row('BPALL','64505','05','ABC123','ABC123','','04/10/2026','V0308711','CU00132297','NASA-04102026','AP','Nascar, Inc.','84,500.00','Roquan Smith'),
+row('BPALL','69810','18','KMD1234','KMD1234','','04/11/2026','ALL0000079','','','ALL','','2,885.73','Quinnen Williams')
+];
+var FIELDS=['activityType','account','department','departmentDescription','projectId','activityId','initiative','segment','site','transactionDate','transactionId','po','invoice','source','description','amount','projectManager','projectOwningDept','projectDescription','projectTitle','sponsor','projectPeriod','activityPeriod','awardPeriod','projectParameter','activityParameter','activityTypeParameter','projectStatusParameter','projectManagerParameter','budgetAccountParameter','departmentParameter','detailAccountParameter','reportScopeParameter','runDate','runTime','runId','asOf'];
+function renderTable(){var html='';TRANSACTIONS.forEach(function(tx){html+='<tr>';FIELDS.forEach(function(f,i){html+='<td class="'+(f==='amount'?'r ':'')+'c'+(i+1)+'">'+(tx[f]||'')+'</td>';});html+='</tr>';});document.getElementById('txn-body').innerHTML=html;}
+renderTable();
+
+var PILL_CFG={
+  chartstring:{headerSelector:'.col-chartstring',cellSelector:'tbody td:nth-child(2),tbody td:nth-child(3),tbody td:nth-child(4),tbody td:nth-child(5),tbody td:nth-child(6),tbody td:nth-child(7),tbody td:nth-child(8),tbody td:nth-child(9)',text:'#001a57',line:'rgba(0,48,135,.38)',strong:'rgba(0,48,135,.72)',soft:'rgba(0,48,135,.18)',fill:'rgba(0,48,135,.04)',cell:'rgba(0,48,135,.025)',rCenter:'rgba(0,48,135,.04)',rMid:'rgba(0,48,135,.015)',edge:'rgba(0,48,135,.55)'},
+  transaction:{headerSelector:'.col-transaction',cellSelector:'tbody td:nth-child(10),tbody td:nth-child(11),tbody td:nth-child(14),tbody td:nth-child(15)',text:'#0a5c6e',line:'rgba(14,116,144,.38)',strong:'rgba(14,116,144,.72)',soft:'rgba(14,116,144,.18)',fill:'rgba(14,116,144,.04)',cell:'rgba(14,116,144,.025)',rCenter:'rgba(14,116,144,.04)',rMid:'rgba(14,116,144,.015)',edge:'rgba(14,116,144,.55)'},
+  procurement:{headerSelector:'.col-procurement',cellSelector:'tbody td:nth-child(12),tbody td:nth-child(13)',text:'#9a3412',line:'rgba(180,83,9,.38)',strong:'rgba(180,83,9,.72)',soft:'rgba(180,83,9,.18)',fill:'rgba(245,158,11,.05)',cell:'rgba(245,158,11,.03)',rCenter:'rgba(245,158,11,.05)',rMid:'rgba(245,158,11,.015)',edge:'rgba(180,83,9,.55)'},
+  amount:{headerSelector:'.col-amount',cellSelector:'tbody td:nth-child(16)',text:'#1a5c1a',line:'rgba(42,140,92,.38)',strong:'rgba(42,140,92,.72)',soft:'rgba(42,140,92,.18)',fill:'rgba(42,140,92,.04)',cell:'rgba(42,140,92,.025)',rCenter:'rgba(42,140,92,.04)',rMid:'rgba(42,140,92,.015)',edge:'rgba(42,140,92,.55)'},
+  project:{headerSelector:'.col-project',cellSelector:'tbody td:nth-child(5),tbody td:nth-child(17),tbody td:nth-child(18),tbody td:nth-child(19),tbody td:nth-child(20),tbody td:nth-child(21),tbody td:nth-child(22),tbody td:nth-child(23),tbody td:nth-child(24)',text:'#5b21b6',line:'rgba(124,58,237,.38)',strong:'rgba(124,58,237,.72)',soft:'rgba(124,58,237,.18)',fill:'rgba(124,58,237,.04)',cell:'rgba(124,58,237,.025)',rCenter:'rgba(124,58,237,.04)',rMid:'rgba(124,58,237,.015)',edge:'rgba(124,58,237,.55)'},
+  parameters:{headerSelector:'.col-parameters',cellSelector:'tbody td:nth-child(n+25):nth-child(-n+37)',text:'#334155',line:'rgba(100,116,139,.38)',strong:'rgba(71,85,105,.72)',soft:'rgba(100,116,139,.18)',fill:'rgba(100,116,139,.04)',cell:'rgba(100,116,139,.025)',rCenter:'rgba(100,116,139,.04)',rMid:'rgba(100,116,139,.015)',edge:'rgba(71,85,105,.55)'}
+};
+var GUIDE={
+activity_type:{name:'Activity Type',what:'The activity type selected for the detail extract.',interpret:'Use it to confirm whether the report is pulling the expected category of activity.',matters:'It helps validate report scope before reviewing transaction lines.'},
+account:{name:'Account (Natural Account)',what:'The Account identifies what was purchased, paid, charged, or recorded. It is the natural classification of the transaction.',interpret:'Use Account to determine what kind of transaction you are looking at. This is often the fastest way to group activity, spot unusual spending patterns, and identify miscoding. For analysis, scan for accounts that do not fit the business purpose, time of year, or funding source.',matters:'Use with Account Description, Amount, Department, and Project to understand both the nature of the spend and where it belongs.',related:'Use with Account Description, Amount, Department, and Project to understand both the nature of the spend and where it belongs.',glossary:`<div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="account-common"><span>Common accounts</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="account-common"><table class="glossary-table" style="margin-top:6px;"><tr><th>Account</th><th>Account Description</th><th>Definition</th></tr><tr><td>61500</td><td>LAB SUPPLIES - GENERAL</td><td>Money spent on everyday laboratory supplies used for experiments or research.</td></tr><tr><td>61410</td><td>OFFICE SUPPLIES - GENERAL</td><td>Basic office supplies such as paper, pens, folders, or printer supplies.</td></tr><tr><td>65210</td><td>DOMESTIC TRANSPORTATION</td><td>Travel within the country such as taxis, trains, or rideshare.</td></tr><tr><td>65220</td><td>DOMESTIC MEALS</td><td>Meals purchased during business travel within the country.</td></tr><tr><td>65230</td><td>DOMESTIC LODGING</td><td>Hotel expenses during domestic business travel.</td></tr><tr><td>61405</td><td>SUPPLIES AND MATERIALS - GENERAL</td><td>General supplies used for office work, research, or operations.</td></tr><tr><td>64350</td><td>MEETINGS AND EVENTS</td><td>Costs for hosting meetings, seminars, workshops, or events.</td></tr><tr><td>65310</td><td>INTERNATIONAL TRANSPORTATION</td><td>Airfare or travel costs for trips outside the country.</td></tr><tr><td>66475</td><td>TRAVEL - SEGREGATED</td><td>Travel expenses kept separate for special tracking or reporting.</td></tr><tr><td>53300</td><td>OFFICER OF ADMIN</td><td>Salaries paid to Officers of Administration.</td></tr></table></div></div><div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="account-more"><span>Show more common accounts</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="account-more"><table class="glossary-table" style="margin-top:6px;"><tr><th>Account</th><th>Account Description</th><th>Definition</th></tr><tr><td>52810</td><td>GRA (SUBJECT TO TUITION)</td><td>Salary or stipend paid to a Graduate Research Assistant whose tuition is also charged to the project or department.</td></tr><tr><td>54410</td><td>STUDENT CASUALS (FT)</td><td>Wages paid to full-time student employees working temporary or hourly jobs.</td></tr><tr><td>64005</td><td>SERVICES - GENERAL</td><td>Payments for general services performed by vendors.</td></tr><tr><td>65020</td><td>SUBCONTRACTS OUT OF MTDC</td><td>Payments to other institutions working on a sponsored research project.</td></tr><tr><td>64505</td><td>CONSULTANTS - GENERAL</td><td>Payments made to outside experts hired to provide advice or specialized professional services.</td></tr><tr><td>64540</td><td>MARKETING CONSULTANTS</td><td>Payments to consultants who help with marketing strategy, branding, communications, or promotion.</td></tr><tr><td>64305</td><td>PHOTOGRAPHIC SERVICE</td><td>Payments for professional photography services, such as event photos or marketing images.</td></tr><tr><td>61010</td><td>UNDERGRAD TUITION, FEES, ROOM</td><td>Charges related to undergraduate student tuition and housing.</td></tr><tr><td>64110</td><td>LAB SERVICES</td><td>Payments for laboratory testing or services performed by others.</td></tr><tr><td>65330</td><td>INTERNATIONAL LODGING</td><td>Hotel expenses during international business travel.</td></tr><tr><td>61690</td><td>FOOD - STAFF & FACULTY</td><td>Food purchased for staff or faculty meetings or work events.</td></tr><tr><td>65320</td><td>INTERNATIONAL MEALS</td><td>Meals during international business travel.</td></tr><tr><td>61910</td><td>MINOR EQUIPMENT - GENERAL</td><td>Purchase of small equipment that is not large enough to be considered capital equipment.</td></tr><tr><td>69042</td><td>RECOVERY - LAB SERVICES</td><td>Revenue or cost recovery for laboratory services provided.</td></tr><tr><td>63450</td><td>FREIGHT & PARCEL SHIPPING</td><td>Costs for shipping packages or equipment.</td></tr><tr><td>64365</td><td>CONFERENCE FEES</td><td>Registration fees to attend conferences or professional meetings.</td></tr><tr><td>61095</td><td>FIN AID - SEMESTER SPLIT</td><td>Financial aid adjustments split across academic terms.</td></tr><tr><td>64055</td><td>CU FACILITIES CHARGEABLE WORK</td><td>Payments for facilities work performed by Columbia Facilities.</td></tr><tr><td>61925</td><td>MINOR EQUIPMENT - COMPUTERS</td><td>Purchase of smaller computer equipment like laptops or monitors.</td></tr><tr><td>68100</td><td>R&D COMPONENT PARTS - CAPITAL</td><td>Parts purchased for building research equipment that will become capital equipment.</td></tr><tr><td>64330</td><td>SUBSCRIPTIONS</td><td>Payments for journals, software subscriptions, or memberships.</td></tr><tr><td>61160</td><td>GRA TUITION - DIRECT CHARGE</td><td>Tuition charged to a research grant for a graduate research assistant.</td></tr><tr><td>64150</td><td>OFFICE SERVICES - GENERAL</td><td>Payments for office-related services like printing or copying.</td></tr><tr><td>63280</td><td>WEB EXPENSES</td><td>Costs for website hosting, maintenance, or digital services.</td></tr><tr><td>66410</td><td>ALCOHOLIC BEVERAGES</td><td>Purchase of alcoholic beverages for approved events.</td></tr></table></div></div>`},
+department:{name:'Department',what:'The department code tied to the transaction.',interpret:'This identifies the organizational unit associated with the line.',matters:'It supports department-level accountability and reconciliation.'},
+department_description:{name:'Department Description',what:'The readable name of the department code.',interpret:'Use it to verify the department without relying only on the numeric code.',matters:'It reduces coding confusion in transaction review.'},
+project_id:{name:'Project ID',what:'The project charged by the transaction.',interpret:'This identifies the award, project, or funding purpose receiving the charge.',matters:'It is the central field for sponsored project detail review.'},
+activity_id:{name:'Activity ID',what:'The project activity tied to the transaction.',interpret:'Activities break the project into more specific components or phases.',matters:'It helps validate whether costs posted to the correct project activity.'},
+initiative:{name:'Initiative',what:'The Initiative chartfield categorizes the transaction by institutional or school-wide purpose.',interpret:'This answers what broader purpose the activity supports, such as administration, education, or research.',matters:'Initiative allows Columbia Engineering to analyze transactions across departments and projects using a common purpose-based lens.',related:'Use with Project, Activity, Segment, and Department when you need to understand the higher-level purpose behind the charge.',glossary:`<div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="initiative-common"><span>Common initiatives</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="initiative-common"><table class="glossary-table" style="margin-top:6px;"><tr><th>Initiative</th><th>Initiative Description</th><th>Definition</th></tr><tr><td>60908</td><td>ENG Specific Research</td><td>Funding used for specific engineering research projects or initiatives.</td></tr><tr><td>60909</td><td>ENG Start-up</td><td>Funds provided to new faculty to help launch their research labs and programs.</td></tr><tr><td>29214</td><td>ENG Dept General Operations</td><td>General operating expenses used to support department activities.</td></tr><tr><td>41814</td><td>ENG Faculty Discretionary</td><td>Funds faculty can use for academic or research-related needs at their discretion.</td></tr><tr><td>41809</td><td>ENG Undergraduate Academic</td><td>Expenses supporting undergraduate academic programs and coursework.</td></tr><tr><td>40096</td><td>ENG Summer Salary Costs</td><td>Salary paid to faculty for work performed during the summer period.</td></tr><tr><td>10001</td><td>Payroll Suspense</td><td>Temporary account used when payroll expenses need to be reviewed or reassigned.</td></tr><tr><td>29223</td><td>ENG Student Recruitment</td><td>Expenses used to attract and recruit new students to engineering programs.</td></tr><tr><td>41804</td><td>ENG Graduate Activities</td><td>Programs, events, or services supporting graduate student life.</td></tr><tr><td>60025</td><td>GEN RES Stabilization Awards</td><td>Funding used to stabilize or support research programs during funding gaps.</td></tr></table></div></div><div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="initiative-more"><span>Show more common initiatives</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="initiative-more"><table class="glossary-table" style="margin-top:6px;"><tr><th>Initiative</th><th>Initiative Description</th><th>Definition</th></tr><tr><td>60910</td><td>ENG SEAS Inter. Res. Seed Fund</td><td>Seed funding to support new interdisciplinary research ideas in engineering.</td></tr><tr><td>41826</td><td>ENG Student Clubs</td><td>Support for student-led clubs and extracurricular organizations.</td></tr><tr><td>41802</td><td>ENG Conferences</td><td>Costs related to hosting or supporting academic conferences.</td></tr><tr><td>41803</td><td>ENG Graduate Academic</td><td>Expenses supporting graduate academic programs and instruction.</td></tr><tr><td>41816</td><td>ENG Fellowship Support</td><td>Funding used to support student fellowships or stipends.</td></tr><tr><td>41808</td><td>ENG Teaching Assistants</td><td>Support for graduate teaching assistants helping with courses.</td></tr><tr><td>41815</td><td>ENG Professorships</td><td>Funds supporting endowed or named faculty professorship positions.</td></tr><tr><td>41821</td><td>ENG Orientation</td><td>Costs related to student orientation programs.</td></tr><tr><td>41817</td><td>ENG High School Programs</td><td>Programs designed for high school students engaging with engineering.</td></tr><tr><td>29205</td><td>ENG Graduate Admissions</td><td>Expenses related to the graduate admissions process.</td></tr><tr><td>29216</td><td>ENG Special Event</td><td>Costs for special events hosted by engineering departments or programs.</td></tr><tr><td>60901</td><td>ENG Dept Research Support</td><td>Department-level support for faculty research activities.</td></tr><tr><td>29220</td><td>ENG Fundraising</td><td>Activities related to fundraising and development efforts.</td></tr><tr><td>29210</td><td>ENG Renovations and Repairs</td><td>Expenses for repairing or renovating department spaces or facilities.</td></tr><tr><td>40511</td><td>ENG Faculty Support - General</td><td>General support funding for faculty activities or needs.</td></tr><tr><td>41810</td><td>ENG Undergraduate Activities</td><td>Programs, events, or initiatives supporting undergraduate students.</td></tr></table></div></div>`},
+segment:{name:'Segment',what:'The Segment chartfield adds more specific context about who or what the activity is associated with.',interpret:'Read this as the precision layer of the chartstring. It may point to a person, role, program component, student group, event, or other focused business use.',matters:'Segment improves reporting detail and helps distinguish similar transactions that otherwise share the same department, project, and initiative.',related:'Use with Initiative, Activity, Department, and Site to understand the exact business context of the expense.',glossary:`<div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="segment-common"><span>Common segments</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="segment-common"><table class="glossary-table" style="margin-top:6px;"><tr><th>Segment</th><th>Segment Description</th><th>Definition</th></tr><tr><td>52000167</td><td>ENG Staff General</td><td>Funding used for general staff-related expenses within Engineering.</td></tr><tr><td>52000048</td><td>ENG Student</td><td>Funding supporting general student-related activities or expenses.</td></tr><tr><td>52000020</td><td>ENG Financial Aid Gen</td><td>Funds used to support general student financial aid.</td></tr><tr><td>52000026</td><td>ENG Teaching Lab</td><td>Expenses related to teaching laboratories used for courses.</td></tr><tr><td>52000102</td><td>ENG Staff Meeting</td><td>Costs associated with meetings for departmental staff.</td></tr><tr><td>52000070</td><td>ENG PHD</td><td>Activities or expenses related to PhD students or doctoral programs.</td></tr><tr><td>52000071</td><td>ENG Faculty</td><td>Funding supporting faculty-related expenses or activities.</td></tr><tr><td>52000069</td><td>ENG Masters</td><td>Expenses related to master's degree programs.</td></tr><tr><td>52000121</td><td>ENG Course Assistant</td><td>Support for course assistants who help with instruction.</td></tr><tr><td>52000016</td><td>ENG Undergraduate - other</td><td>Miscellaneous expenses supporting undergraduate programs.</td></tr></table></div></div><div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="segment-more"><span>Show more common segments</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="segment-more"><table class="glossary-table" style="margin-top:6px;"><tr><th>Segment</th><th>Segment Description</th><th>Definition</th></tr><tr><td>52000229</td><td>ENG Makerspace</td><td>Funding supporting makerspace labs used for student projects and prototyping.</td></tr><tr><td>52000001</td><td>ENG Admissions</td><td>Expenses related to recruiting and admitting new engineering students.</td></tr><tr><td>52000083</td><td>ENG Research Computing</td><td>Support for computing resources used in engineering research.</td></tr><tr><td>52000144</td><td>ENG Student Services</td><td>Operational support for student-facing services and programming.</td></tr><tr><td>52000188</td><td>ENG Faculty Recruiting</td><td>Expenses tied to faculty recruitment efforts and candidate visits.</td></tr><tr><td>52000205</td><td>ENG Innovation Labs</td><td>Funding supporting innovation, prototyping, and experimentation spaces.</td></tr></table></div></div>`},
+site:{name:'Site',what:'The site or location field tied to the transaction.',interpret:'Use it when reviewing activity across locations.',matters:'It helps identify where activity is associated operationally.'},
+transaction_date:{name:'Transaction Date',what:'The date the transaction posted or was recorded.',interpret:'Use it to place the charge in the correct accounting timeline.',matters:'It is critical for month-end review and cutoff analysis.'},
+transaction_id:{name:'Transaction ID',what:'The system transaction identifier.',interpret:'Use it to trace the line back to the source transaction.',matters:'It supports research, follow-up, and audit trail review.'},
+po:{name:'PO#',what:'The purchase order number, when applicable.',interpret:'If populated, the line is tied to a procurement commitment or purchase order.',matters:'It helps connect expenses back to procurement activity.'},
+invoice:{name:'Invoice ID or Cash Batch ID / Date',what:'The invoice, cash batch, or related source reference.',interpret:'Use it to identify the supporting payment or cash transaction.',matters:'It helps reconcile AP and cash activity back to source documentation.'},
+source:{name:'Source',what:'The Source identifies the system or transaction origin that created the ledger entry, such as Accounts Payable, Procurement Card, Journal Entry, Payroll, or another feeder source.',interpret:'Use Source to decide where to research next. This field tells you which workflow created the entry, so it often determines whether you should look at AP support, payroll, a journal entry, P-Card detail, or another feeder process. It is one of the most actionable research fields on the report.',matters:'Use with Voucher Type, Journal ID, P-Card Merchant, and Voucher#.',related:'Use with Voucher Type, Journal ID, PO#, Invoice ID, Transaction ID, and Description.',glossary:`<div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="source-relevant"><span>Most relevant source codes</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="source-relevant"><table class="glossary-table" style="margin-top:6px;"><tr><th>Code</th><th>Name</th><th>What it means</th></tr><tr><td>AP</td><td>Accounts Payable</td><td>Paying a vendor invoice.</td></tr><tr><td>APA</td><td>Accounts Payables Accruals</td><td>Recording an invoice before it is paid.</td></tr><tr><td>ITF</td><td>Internal Transfers</td><td>Moving money between Columbia accounts.</td></tr><tr><td>ONL</td><td>Online Journal Transactions</td><td>Manual journal entry entered by a financial administrator.</td></tr><tr><td>PAY</td><td>HRMS</td><td>Payroll expense for employee salaries.</td></tr></table></div></div><div class="guide-pill-group"><button type="button" class="guide-pill-toggle" data-guide-target="source-full"><span>Show full source index</span><span class="guide-pill-caret">▾</span></button><div class="guide-pill-panel" id="source-full"><table class="glossary-table" style="margin-top:6px;"><tr><th>Code</th><th>Name</th><th>What it means</th></tr><tr><td>ADA</td><td>Advance Clearing Journals</td><td>Clearing an advance after expenses were submitted</td></tr><tr><td>ADB</td><td>Advance Bedework Clearing</td><td>Clearing an event-related advance</td></tr><tr><td>ADV</td><td>Advance</td><td>Money given in advance to cover expected expenses</td></tr><tr><td>ALL</td><td>Allocations</td><td>Finance system spreading a cost across multiple accounts</td></tr><tr><td>AM</td><td>Asset Management</td><td>Recording equipment purchases or asset activity</td></tr><tr><td>AP</td><td>Accounts Payable</td><td>Paying a vendor invoice</td></tr><tr><td>APA</td><td>Accounts Payables Accruals</td><td>Recording an invoice before it is paid</td></tr><tr><td>CNV</td><td>Conversion</td><td>Data loaded during a system transition or migration</td></tr><tr><td>COM</td><td>Facilities Tringa-Commercial</td><td>Facilities or building management charges</td></tr><tr><td>CON</td><td>Consolidations</td><td>Finance system combining financial data</td></tr><tr><td>CSH</td><td>FFE Cash Entry Module</td><td>Recording a direct cash transaction</td></tr><tr><td>CTV</td><td>Columbia Technology Ventures</td><td>Technology licensing or intellectual property revenue or expense</td></tr><tr><td>EDF</td><td>EPIC Daily</td><td>Financial data imported from EPIC</td></tr><tr><td>EMF</td><td>EMF Monthly File</td><td>Monthly financial data imported from another system</td></tr><tr><td>ENC</td><td>Accrual Encumbrance</td><td>Reserving funds for an expected purchase or obligation</td></tr><tr><td>FIX</td><td>Batch Journal Fixes</td><td>Correcting accounting errors in a batch of entries</td></tr><tr><td>FPO</td><td>Faculty Practice Org Space Fac</td><td>Facilities charges tied to faculty practice operations</td></tr><tr><td>INV</td><td>Kyriba Investment Feed</td><td>Investment activity recorded from treasury systems</td></tr><tr><td>ITF</td><td>Internal Transfers</td><td>Moving money between Columbia accounts</td></tr><tr><td>KRN</td><td>Kronos</td><td>Employee time recorded in Kronos affecting payroll</td></tr><tr><td>LAB</td><td>iLab Transactions</td><td>Charges for using shared research labs or equipment</td></tr><tr><td>MCF</td><td>CUMC Facilities Work Orders</td><td>Facilities repair or maintenance work order charges</td></tr><tr><td>MOT</td><td>Management Only Transfers</td><td>Internal transfers used for management reporting</td></tr><tr><td>MP2</td><td>Facilities MP2</td><td>Maintenance work recorded in a facilities system</td></tr><tr><td>ONL</td><td>Online Journal Transactions</td><td>Manual journal entry entered by a financial administrator</td></tr><tr><td>PAY</td><td>HRMS</td><td>Payroll expense for employee salaries</td></tr><tr><td>PC</td><td>Project Costing</td><td>Expense charged to a project or grant</td></tr><tr><td>PCA</td><td>Project Costing Accruals</td><td>Recording a project expense before billing occurs</td></tr><tr><td>RES</td><td>Facilities RTMS (Residential)</td><td>Housing or residential facility charges</td></tr><tr><td>RVL</td><td>Revaluations</td><td>Adjustment due to value changes</td></tr><tr><td>SIS</td><td>SIS</td><td>Student tuition or fee transaction</td></tr><tr><td>SKI</td><td>Skire</td><td>Facilities project or construction system charge</td></tr><tr><td>SPB</td><td>Sponsored Project Billing</td><td>Billing a sponsor for research project costs</td></tr><tr><td>SUS</td><td>Suspense</td><td>Temporary placeholder transaction awaiting correction</td></tr><tr><td>SVC</td><td>Service Corp - Salary Fringe</td><td>Benefit costs tied to salaries</td></tr><tr><td>TEL</td><td>Telecomm</td><td>Phone or telecom service charges</td></tr><tr><td>TWS</td><td>Kyriba Bank Feeds</td><td>Bank activity automatically imported into the system</td></tr><tr><td>YE</td><td>Year End Close</td><td>Accounting adjustments made during fiscal year close</td></tr></table></div></div>`},
+description:{name:'Description',what:'The transaction description from the source system.',interpret:'Use it to understand the vendor, charge purpose, or transaction note.',matters:'It often provides the quickest business explanation of the line.'},
+amount:{name:'Amount',what:'The dollar value of the transaction.',interpret:'Positive values generally represent charges or expenses in this extract.',matters:'This is the core financial impact of each line.'},
+project_manager:{name:'Project Manager',what:'The person associated with managing the project.',interpret:'Use it to identify the responsible project contact.',matters:'It supports follow-up and ownership clarity.'},
+project_owning_dept:{name:'Project Owning Dept',what:'The department that owns the project.',interpret:'Use it to confirm the project is aligned with the expected department.',matters:'It supports accountability and project-level governance.'},
+project_description:{name:'Project Description',what:'A short description of the project.',interpret:'Use it to recognize the project in plain language.',matters:'It makes project review easier than relying on the Project ID alone.'},
+project_title:{name:'Project Title',what:'The full project title.',interpret:'Use it to understand the project’s formal purpose.',matters:'It supports PI, administrator, and sponsor-facing review.'},
+sponsor:{name:'Sponsor',what:'The sponsor associated with the project.',interpret:'Use it to verify the external or internal funding source.',matters:'It is critical for sponsored project compliance and reporting.'},
+project_period:{name:'Project Period',what:'The start and end dates for the project.',interpret:'Use it to determine whether activity falls within the project life cycle.',matters:'Charges outside the project period may require review.'},
+activity_period:{name:'Activity Period',what:'The valid date range for the activity.',interpret:'Use it to confirm charges align with the activity timeline.',matters:'It helps identify timing issues at the activity level.'},
+award_period:{name:'Award Period',what:'The sponsor award period.',interpret:'Use it to understand the award’s authorized timeline.',matters:'It supports sponsored project compliance and closeout review.'},
+project_parameter:{name:'Project Parameter',what:'The project value entered or selected when the report was run.',interpret:'Use it to confirm which project drove the report output.',matters:'It explains the filter behind the extract.'},
+activity_parameter:{name:'Activity Parameter',what:'The activity value used to run the report, if any.',interpret:'Blank usually means the report was not narrowed to one activity.',matters:'It helps explain why multiple activities may appear.'},
+activity_type_parameter:{name:'Activity Type Parameter',what:'The activity type filter used when the report was run.',interpret:'Use it to confirm whether the extract was limited by activity type.',matters:'It documents report scope.'},
+project_status_parameter:{name:'Project Status Parameter',what:'The project status selected for the report.',interpret:'Active Only means the report was limited to active projects.',matters:'It prevents confusion if inactive projects are excluded.'},
+project_manager_parameter:{name:'Project Manager Parameter',what:'The project manager filter used when running the report.',interpret:'Blank means the report was not narrowed by project manager.',matters:'It helps validate why certain projects are included.'},
+budget_account_parameter:{name:'Budget Account Parameter',what:'The budget account filter used for the extract.',interpret:'TOT2 indicates the report was run using a budget account grouping or account scope selection.',matters:'It documents whether the extract was narrowed by account category.'},
+department_parameter:{name:'Department Parameter',what:'The department filter used when running the report.',interpret:'Blank means the report was not limited by department parameter.',matters:'It helps explain the report population.'},
+detail_account_parameter:{name:'Detail Account Parameter',what:'The detail account filter used for the extract.',interpret:'Blank means no separate detail account parameter was applied.',matters:'It documents whether transaction-level detail was narrowed by a detail account filter.'},
+report_scope_parameter:{name:'Report Scope Parameter',what:'The report scope selected at runtime.',interpret:'Actual To Date - Month means the extract is focused on actual transactions for the month-to-date view.',matters:'It tells reviewers exactly what kind of data the extract includes.'},
+run_date:{name:'Run Date',what:'The date the report was generated.',interpret:'Use it to assess how current the report output is.',matters:'FDS data changes over time, so run date matters for reconciliation.'},
+run_time:{name:'Run Time',what:'The time the report was generated.',interpret:'Use it with run date to understand exactly when the extract was produced.',matters:'It matters when data refresh timing is important.'},
+run_id:{name:'Run ID',what:'The user or system run identifier.',interpret:'Use it to identify who generated the extract.',matters:'It supports traceability.'},
+as_of:{name:'As of',what:'The accounting date through which the report is presented.',interpret:'Use it to understand the reporting cutoff.',matters:'It is critical for matching the extract to monthly review timing.'}
+};
+var activePill=null, glowStrips=[], activeExplainEl=null, toastTimer=null;
+var explainPanel=document.getElementById('explain-panel'), explainContent=document.getElementById('explain-content');
+function applyVars(el,cfg){el.style.setProperty('--hl-text',cfg.text);el.style.setProperty('--hl-line',cfg.line);el.style.setProperty('--hl-strong',cfg.strong);el.style.setProperty('--hl-soft',cfg.soft);el.style.setProperty('--hl-fill',cfg.fill);el.style.setProperty('--hl-cell',cfg.cell);el.style.setProperty('--hl-edge',cfg.edge);}
+function clearHighlights(){document.querySelectorAll('.hl-hdr').forEach(function(el){el.classList.remove('hl-hdr');el.style.cssText='';});document.querySelectorAll('.hl-cell').forEach(function(el){el.classList.remove('hl-cell');el.style.cssText='';});glowStrips.forEach(function(s){s.parentNode&&s.parentNode.removeChild(s);});glowStrips=[];}
+function positionGlowStrips(selectors,cfg){var wrapper=document.getElementById('table-wrapper'),table=document.getElementById('main-table');if(!wrapper||!table)return;if(wrapper.offsetWidth===0){setTimeout(function(){positionGlowStrips(selectors,cfg);},80);return;}document.querySelectorAll(selectors).forEach(function(th){var left=th.offsetLeft+table.offsetLeft;var strip=document.createElement('div');strip.className='hl-glow-strip';strip.style.setProperty('--hl-radial-center',cfg.rCenter);strip.style.setProperty('--hl-radial-mid',cfg.rMid);strip.style.setProperty('--hl-edge',cfg.edge);strip.style.left=left+'px';strip.style.width=th.offsetWidth+'px';strip.style.height=wrapper.scrollHeight+'px';strip.style.top='0';wrapper.appendChild(strip);glowStrips.push(strip);});}
+function applyHighlight(pill){var cfg=PILL_CFG[pill];if(!cfg)return;document.querySelectorAll(cfg.headerSelector).forEach(function(th){th.classList.add('hl-hdr');applyVars(th,cfg);});document.querySelectorAll(cfg.cellSelector).forEach(function(td){td.classList.add('hl-cell');applyVars(td,cfg);});var firstTh=document.querySelector(cfg.headerSelector);if(firstTh){var sa=document.getElementById('table-scroll-area');var thR=firstTh.getBoundingClientRect(),saR=sa.getBoundingClientRect();if(thR.left<saR.left+40||thR.right>saR.right-40){sa.scrollTo({left:sa.scrollLeft+(thR.left-saR.left)-60,behavior:'smooth'});}}setTimeout(function(){positionGlowStrips(cfg.headerSelector,cfg);},60);}
+function hitPill(el){if(!el)return;el.classList.remove('pill-hit');void el.offsetWidth;el.classList.add('pill-hit');setTimeout(function(){el.classList.remove('pill-hit');},430);}
+function positionToast(){var toast=document.getElementById('extract-toast'),anchor=document.querySelector('th[data-key="project_id"]'),wrapper=document.getElementById('table-wrapper'),scrollArea=document.getElementById('table-scroll-area');if(!toast||!anchor||!wrapper||!scrollArea)return;var wr=wrapper.getBoundingClientRect(),ar=anchor.getBoundingClientRect(),sr=scrollArea.getBoundingClientRect();toast.style.left=(ar.left-wr.left+ar.width/2)+'px';toast.style.top=(ar.top-wr.top)+'px';toast.style.display=(ar.right<sr.left+10||ar.left>sr.right-10)?'none':'block';}
+function showToast(){var toast=document.getElementById('extract-toast');if(!toast)return;positionToast();toast.classList.remove('show');void toast.offsetWidth;toast.classList.add('show');if(toastTimer)clearTimeout(toastTimer);toastTimer=setTimeout(function(){toast.classList.remove('show');},2500);}
+function togglePill(el){var p=el.getAttribute('data-pill');if(activePill===p){el.classList.remove('pill-on');clearHighlights();activePill=null;return;}if(activePill){var prev=document.querySelector('.pill[data-pill="'+activePill+'"]');if(prev)prev.classList.remove('pill-on');clearHighlights();}el.classList.add('pill-on');hitPill(el);activePill=p;applyHighlight(p);if(p==='project')showToast();}
+var sa=document.getElementById('table-scroll-area');if(sa)sa.addEventListener('scroll',function(){if(activePill){glowStrips.forEach(function(s){s.parentNode&&s.parentNode.removeChild(s);});glowStrips=[];positionGlowStrips(PILL_CFG[activePill].headerSelector,PILL_CFG[activePill]);}if(activePill==='project')positionToast();});
+var PILL_ORDER=['chartstring','transaction','procurement','amount','project','parameters'];var pillBarVisible=false;
+function showPillBar(){document.getElementById('pill-bar').style.display='flex';pillBarVisible=true;if(!activePill){var fp=document.querySelector('.pill[data-pill="chartstring"]');if(fp)togglePill(fp);}}
+function hidePillBar(){document.getElementById('pill-bar').style.display='none';pillBarVisible=false;if(activePill){var prev=document.querySelector('.pill[data-pill="'+activePill+'"]');if(prev)prev.classList.remove('pill-on');clearHighlights();activePill=null;}}
+function navigatePill(dir){if(!pillBarVisible)return;var idx=activePill?PILL_ORDER.indexOf(activePill):-1;var next=idx+dir;if(next<0)next=PILL_ORDER.length-1;if(next>=PILL_ORDER.length)next=0;var np=document.querySelector('.pill[data-pill="'+PILL_ORDER[next]+'"]');if(np)togglePill(np);}
+function closeExplainPanel(){explainPanel.classList.remove('open');if(activeExplainEl)activeExplainEl.classList.remove('active');activeExplainEl=null;}
+function openExplainPanel(key,el){var entry=GUIDE[key]||{name:key,what:'This field appears in the SPFR Detail Data Extract.',interpret:'Use it as part of transaction-level review.',matters:'It supports reconciliation and audit trail review.'};if(activeExplainEl===el){closeExplainPanel();return;}if(activeExplainEl)activeExplainEl.classList.remove('active');activeExplainEl=el;if(activeExplainEl)activeExplainEl.classList.add('active');var html='';html+='<div class="explain-field-name">'+entry.name+'</div>';html+='<div class="explain-section"><div class="tip-badge">WHAT IT IS</div><div class="explain-section-body">'+entry.what+'</div></div>';html+='<div class="explain-section"><div class="tip-badge">HOW TO INTERPRET</div><div class="explain-section-body">'+entry.interpret+'</div></div>';html+='<div class="explain-section"><div class="tip-badge">WHY IT MATTERS</div><div class="explain-section-body">'+entry.matters+'</div></div>';if(entry.related){html+='<div class="explain-section"><div class="tip-badge">RELATED FIELDS</div><div class="explain-section-body">'+entry.related+'</div></div>';}
+if(entry.glossary){html+=entry.glossary;}explainPanel.classList.remove('open');explainContent.innerHTML=html;disableInteractiveHint();requestAnimationFrame(function(){explainPanel.classList.add('open');});}
+
+var interactiveHint=document.getElementById('interactive-hint');
+function disableInteractiveHint(){if(!interactiveHint)return;interactiveHint.style.animation='none';interactiveHint.style.opacity='.92';}
+document.querySelectorAll('[data-key]').forEach(function(el){el.addEventListener('click',function(){openExplainPanel(el.getAttribute('data-key'),el);});el.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key===' '){e.preventDefault();openExplainPanel(el.getAttribute('data-key'),el);}});});
+document.getElementById('panel-close').addEventListener('click',closeExplainPanel);
+explainContent.addEventListener('click',function(e){
+  var btn=e.target.closest('.guide-pill-toggle');
+  if(!btn)return;
+  var target=document.getElementById(btn.getAttribute('data-guide-target'));
+  if(!target)return;
+  var isOpen=target.classList.contains('open');
+  target.classList.toggle('open',!isOpen);
+  btn.classList.toggle('open',!isOpen);
+});
+document.addEventListener('keydown',function(e){if(e.target.tagName==='INPUT'||e.target.tagName==='TEXTAREA')return;if(e.key==='ArrowUp'){e.preventDefault();if(!pillBarVisible)showPillBar();}else if(e.key==='ArrowDown'){e.preventDefault();if(pillBarVisible)hidePillBar();}else if(e.key==='ArrowRight'){e.preventDefault();if(pillBarVisible)navigatePill(1);}else if(e.key==='ArrowLeft'){e.preventDefault();if(pillBarVisible)navigatePill(-1);}else if(e.key==='Escape'){if(pillBarVisible)hidePillBar();closeExplainPanel();}});
+window.addEventListener('resize',function(){if(activePill==='project')positionToast();});
+</script>
+</body>
+</html>
